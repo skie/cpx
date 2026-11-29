@@ -157,13 +157,45 @@ class ProcessRunner
             2 => ['file', 'php://stderr', 'w'],
         ];
 
-        $process = proc_open($this->buildCommandLine($command), $descriptors, $pipes, $cwd, $env === [] ? null : $env);
+        $process = proc_open($this->buildCommandLine($command), $descriptors, $pipes, $cwd, $this->inheritEnvironment($env));
 
         if (! is_resource($process)) {
             return self::COULD_NOT_EXECUTE;
         }
 
         return proc_close($process);
+    }
+
+    /**
+     * Merge custom variables over the current environment.
+     *
+     * Unlike Symfony Process, proc_open() replaces the whole environment
+     * instead of merging: passing the given variables through would leave
+     * the child without TEMP/SystemRoot/PATH. A false value removes the
+     * variable, mirroring Symfony's behavior.
+     *
+     * @param  array<string, string|false>  $env
+     * @return array<string, string>|null
+     */
+    private function inheritEnvironment(array $env): ?array
+    {
+        if ($env === []) {
+            return null;
+        }
+
+        $merged = getenv();
+
+        foreach ($env as $name => $value) {
+            if ($value === false) {
+                unset($merged[$name]);
+
+                continue;
+            }
+
+            $merged[$name] = (string) $value;
+        }
+
+        return $merged;
     }
 
     /**

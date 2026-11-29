@@ -210,3 +210,41 @@ test('it inherits the console for interactive children without tty support', fun
         ])
         ->and(file_exists("{$directory}/injected"))->toBeFalse();
 })->onlyOnWindows();
+
+test('it merges custom variables over the inherited environment', function () {
+    putenv('CPX_TEST_KEPT=kept');
+
+    try {
+        $method = new ReflectionMethod(ProcessRunner::class, 'inheritEnvironment');
+
+        $merged = $method->invoke(new ProcessRunner, ['CPX_TEST_ADDED' => 'added', 'CPX_TEST_KEPT' => false]);
+
+        expect($merged)->toBeArray()
+            ->and($merged['CPX_TEST_ADDED'])->toBe('added')
+            ->and($merged)->not->toHaveKey('CPX_TEST_KEPT');
+
+        $path = getenv('PATH');
+
+        if (is_string($path)) {
+            $found = null;
+
+            foreach ($merged as $name => $value) {
+                if (strtolower((string) $name) === 'path') {
+                    $found = $value;
+
+                    break;
+                }
+            }
+
+            expect($found)->toBe($path);
+        }
+    } finally {
+        putenv('CPX_TEST_KEPT');
+    }
+});
+
+test('it inherits the whole environment when no variables are given', function () {
+    $method = new ReflectionMethod(ProcessRunner::class, 'inheritEnvironment');
+
+    expect($method->invoke(new ProcessRunner, []))->toBeNull();
+});
