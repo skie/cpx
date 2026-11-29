@@ -178,3 +178,35 @@ test('it keeps the parent stdio streams usable across sequential runs', function
     expect((new ProcessRunner)->run([PHP_BINARY, $binary]))->toBe(11)
         ->and((new ProcessRunner)->run([PHP_BINARY, $binary]))->toBe(11);
 });
+
+test('it builds a windows command line with literal arguments', function () {
+    $method = new ReflectionMethod(ProcessRunner::class, 'buildCommandLine');
+    $method->setAccessible(true);
+
+    $commandLine = $method->invoke(new ProcessRunner, [
+        'C:\\Program Files\\php\\php.exe',
+        'two words',
+        'semi;colon',
+        'pipe|value',
+    ]);
+
+    expect($commandLine)->toBe('"C:\\Program Files\\php\\php.exe" "two words" semi;colon pipe|value');
+});
+
+test('it inherits the console for interactive children without tty support', function () {
+    ProcessRunner::clearFakeInput();
+    Interactivity::fake(true);
+
+    $directory = $this->temporaryDirectory('cpx-process');
+    $binary = "{$directory}/argv";
+    $logFile = "{$directory}/argv.json";
+
+    writeExecutable($binary, argvLoggingBinary($logFile, 7));
+
+    expect((new ProcessRunner)->run([PHP_BINARY, $binary, 'two words', '$(touch injected)']))->toBe(7)
+        ->and(json_decode((string) file_get_contents($logFile), true))->toBe([
+            'two words',
+            '$(touch injected)',
+        ])
+        ->and(file_exists("{$directory}/injected"))->toBeFalse();
+})->onlyOnWindows();
